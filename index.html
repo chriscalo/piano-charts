@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Piano Charts</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: #14161c; --paper: #f7f4ee; --rule: #ded8cc; --rule-strong: #14161c;
+    --dim: #7d7768; --body: #2c2f38; --row-alt: #efeade;
+    --key-white: #ffffff; --key-black: #14161c; --key-label: #14161c;
+    --chip-text: #f7f4ee; --accent: #7a5b12; --key-down: #ece2c2;
+    --code-bg: #eae5d9;
+    --syl-col: 58px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #ece7dc; --paper: #15171b; --rule: #33363d; --rule-strong: #6d7079;
+      --dim: #8d897d; --body: #c4c1b8; --row-alt: #1c1f24;
+      --key-white: #d8d4cb; --key-black: #05070a; --key-label: #15171b;
+      --chip-text: #15171b; --accent: #d9b04a; --key-down: #b9b09f;
+      --code-bg: #262a31;
+    }
+  }
+  @media (max-width: 560px) { :root { --syl-col: 44px; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body {
+    font: 400 16px/1.55 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+    padding: 26px 18px 70px; max-width: 720px; margin: 0 auto;
+  }
+  h1 { font: 700 26px/1.15 ui-serif, Georgia, serif; letter-spacing: -0.015em; margin: 0 0 4px; }
+  .lede { color: var(--dim); font-size: 14px; margin: 0 0 18px; }
+
+  /* --- song picker --- */
+  .tabs {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding-bottom: 18px; margin-bottom: 4px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .tab {
+    font: 600 13px/1 ui-sans-serif, system-ui, sans-serif;
+    color: var(--dim); background: transparent;
+    border: 1px solid var(--rule); border-radius: 999px;
+    padding: 8px 13px; cursor: pointer; appearance: none;
+  }
+  .tab:hover { color: var(--ink); border-color: var(--rule-strong); }
+  .tab[aria-selected="true"] {
+    background: var(--ink); color: var(--paper); border-color: var(--ink);
+  }
+  .tab:focus-visible, .key:focus-visible, .chip:focus-visible, .play:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+
+  h2 { font: 700 22px/1.2 ui-serif, Georgia, serif; margin: 22px 0 3px; }
+  .sub { color: var(--dim); font-size: 13.5px; margin: 0 0 18px; }
+
+  /* --- the chart: one grid governs keyboard and rows --- */
+  .sheet { display: grid; align-items: stretch; }
+  .kb-pad { grid-column: 1; grid-row: 1; position: sticky; top: 0; z-index: 4; background: var(--paper); }
+  .key {
+    grid-row: 1; position: sticky; top: 0; z-index: 5;
+    height: 180px; background: var(--key-white);
+    border: 1px solid var(--rule-strong); border-right-width: 0;
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
+    font: 700 11px/1 ui-monospace, Menlo, monospace; color: var(--key-label);
+    appearance: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .key.k-last { border-right-width: 1px; }
+  .key.down { background: var(--key-down); }
+  .blacks {
+    grid-row: 1; height: 180px; position: sticky; top: 0; z-index: 6;
+    overflow: hidden; pointer-events: none;
+  }
+  .blacks button {
+    position: absolute; top: 0; width: 7%; height: 64%; margin-left: -3.5%;
+    background: var(--key-black); border: none; border-radius: 0 0 2px 2px;
+    padding: 0; pointer-events: auto; cursor: pointer; appearance: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .blacks button.down { background: var(--accent); }
+  .blacks button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cell {
+    min-height: 27px; display: flex; align-items: center; justify-content: center;
+    border-right: 1px solid var(--rule);
+    position: relative;
+  }
+  /* A black note has no column of its own, because the keyboard has no white
+     key there. It sits ON the boundary between two white columns, which is
+     exactly where the black key is drawn above it. */
+  .chip.black {
+    position: absolute; right: 0; transform: translateX(50%); z-index: 2;
+    background: var(--key-black); color: #f2eee5;
+    box-shadow: 0 0 0 2px var(--paper);
+  }
+  .alt .chip.black { box-shadow: 0 0 0 2px var(--row-alt); }
+  .cell.last { border-right: none; }
+  .syl {
+    grid-column: 1; display: flex; align-items: center; justify-content: flex-end;
+    font: 400 11px/1.2 ui-sans-serif, system-ui, sans-serif; color: var(--dim);
+    padding-right: 9px; border-right: 2px solid var(--rule-strong);
+    text-align: right;
+  }
+  .alt { background: var(--row-alt); }
+  .chip {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 29px; padding: 4px 0; border-radius: 3px;
+    background: var(--ink); color: var(--chip-text);
+    font: 700 10.5px/1 ui-monospace, Menlo, monospace;
+    border: none; cursor: pointer; appearance: none; -webkit-tap-highlight-color: transparent;
+  }
+  .chip.on { background: var(--accent); }
+  /* a held beat: the note keeps sounding, so draw a tie rather than a new chip */
+  .hold { width: 3px; height: 20px; border-radius: 2px; background: var(--rule-strong); opacity: 0.45; }
+  .phrase {
+    grid-column: 1 / -1; font: 700 10px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim);
+    padding: 15px 0 6px;
+  }
+  .bar { grid-column: 1 / -1; height: 1px; background: var(--rule); margin: 3px 0; }
+
+  .playrow { margin: 16px 0 0; display: flex; gap: 8px; align-items: center; }
+  .play {
+    font: 700 11px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.08em;
+    color: var(--dim); background: transparent; border: 1px solid var(--rule);
+    border-radius: 999px; padding: 8px 14px 8px 12px; cursor: pointer; appearance: none;
+  }
+  .play:hover { color: var(--ink); border-color: var(--rule-strong); }
+  .play[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+
+  .note { font-size: 14px; line-height: 1.55; color: var(--body); }
+  .note strong { color: var(--ink); }
+  #audio-status { color: var(--accent); font-size: 13px; margin: 10px 0 0; }
+  details { margin-top: 40px; border-top: 1px solid var(--rule); padding-top: 18px; }
+  summary {
+    cursor: pointer; font: 700 11px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.13em; text-transform: uppercase; color: var(--dim);
+  }
+  pre {
+    background: var(--code-bg); border-radius: 8px; padding: 13px;
+    overflow-x: auto; font: 400 12.5px/1.6 ui-monospace, Menlo, monospace;
+  }
+  code { font: 600 12.5px ui-monospace, Menlo, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 10px; }
+  th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 700 10px/1.3 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  td:first-child { white-space: nowrap; width: 118px; }
+  @media (max-width: 560px) {
+    body { padding: 20px 12px 50px; }
+    .key { height: 140px; font-size: 9px; }
+    .blacks { height: 140px; }
+    .chip { min-width: 23px; font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Piano Charts</h1>
+<p class="lede">Tap any key or note to hear it. Tap Play to hear the whole song.</p>
+
+<div class="tabs" id="tabs" role="tablist"></div>
+<div id="stage"></div>
+<p class="note" id="audio-status" hidden></p>
+
+<details>
+  <summary>How to add a song</summary>
+  <p class="note">Drop another <code>&lt;script type="text/x-notes"&gt;</code> block anywhere in the page. It gets picked up automatically and a tab appears. Nothing else to edit.</p>
+  <pre>&lt;script type="text/x-notes"&gt;
+title: Hot Cross Buns
+subtitle: Three notes, and that is the whole song.
+tempo: 100
+
+E4/Hot  D4/cross  C4/buns -
+E4/Hot  D4/cross  C4/buns -
+C4 C4 C4 C4  D4 D4 D4 D4
+E4/Hot  D4/cross  C4/buns -
+&lt;/script&gt;</pre>
+
+  <table>
+    <thead><tr><th>Token</th><th>Means</th></tr></thead>
+    <tbody>
+      <tr><td><code>C4</code></td><td>Play that key for one beat. Sharps too: <code>F#4</code>.</td></tr>
+      <tr><td><code>-</code></td><td>Hold the previous note one more beat.</td></tr>
+      <tr><td><code>.</code></td><td>Rest for a beat.</td></tr>
+      <tr><td><code>F4+G4</code></td><td>Both keys together, one beat.</td></tr>
+      <tr><td><code>C4*6</code></td><td>Repeat that beat six times.</td></tr>
+      <tr><td><code>C4/Hap</code></td><td>Label the row, for lyrics or counting.</td></tr>
+      <tr><td><code>|</code></td><td>A barline. Only for your eyes; draws a faint rule.</td></tr>
+      <tr><td><code>#&nbsp;C&nbsp;major</code></td><td>A line starting with # is a section heading.</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Whitespace and line breaks are free. The keyboard range is worked out from the notes you used, widened to whole keys; set <code>range: G3-G4</code> in the header to force it.</p>
+</details>
+
+<script type="text/x-notes">
+title: Happy Birthday
+subtitle: Six notes in the first line, and four of them are the same key.
+tempo: 108
+
+# Line 1
+G3/Hap G3/py A3/birth G3/day C4/to B3/you -
+# Line 2
+G3/Hap G3/py A3/birth G3/day D4/to C4/you -
+# Line 3
+G3/Hap G3/py G4/birth E4/day C4/dear B3/Na A3/ate -
+# Line 4
+F4/Hap F4/py E4/birth C4/day D4/to C4/you -
+</script>
+
+<script type="text/x-notes">
+title: Heart and Soul
+subtitle: The vamp from Big. Four chords walking by root and third, then it loops.
+tempo: 112
+
+# C major
+C4 C4 E4 E4 |
+# A minor
+A3 A3 C4 C4 |
+# D minor
+D4 D4 F4 F4 |
+# G, then back to the top
+G3 G3 B3 B3 |
+</script>
+
+<script type="text/x-notes">
+title: Chopsticks
+subtitle: Two notes at once, one hand, thumb and index. Only the lower note moves.
+tempo: 150
+
+# F and G
+F4+G4*6 |
+# E and G
+E4+G4*6 |
+# D and B
+D4+B4*6 |
+# C and C, an octave apart
+C4+C5*3
+</script>
+
+<script type="text/x-notes">
+title: Twinkle Twinkle
+subtitle: The one Nate is most likely to recognise.
+tempo: 112
+
+C4/Twin C4/kle G4/twin G4/kle A4/lit A4/tle G4/star - |
+F4/How F4/I E4/won E4/der D4/what D4/you C4/are - |
+G4/Up G4/a F4/bove F4/the E4/world E4/so D4/high - |
+G4/Like G4/a F4/dia F4/mond E4/in E4/the D4/sky - |
+</script>
+
+<script type="text/x-notes">
+title: Hot Cross Buns
+subtitle: Three notes. The easiest thing on this page.
+tempo: 100
+
+E4/Hot D4/cross C4/buns - |
+E4/Hot D4/cross C4/buns - |
+C4/one C4/a C4/pen C4/ny D4/two D4/a D4/pen D4/ny |
+E4/Hot D4/cross C4/buns - |
+</script>
+
+<script type="text/x-notes">
+title: Mary Had a Little Lamb
+tempo: 116
+
+E4/Ma D4/ry C4/had D4/a E4/lit E4/tle E4/lamb - |
+D4/lit D4/tle D4/lamb - E4/lit G4/tle G4/lamb - |
+E4/Ma D4/ry C4/had D4/a E4/lit E4/tle E4/lamb - |
+D4/Its D4/fleece E4/was D4/white C4/as - - snow
+</script>
+
+<script type="text/x-notes">
+title: Seven Nation Army
+subtitle: The White Stripes. Seven notes, all white keys, and it never leaves the octave.
+tempo: 120
+
+E4 - E4 G4 E4 D4 | C4 - - B3 - - |
+E4 - E4 G4 E4 D4 | C4 - - D4 C4 B3 |
+</script>
+
+<script type="text/x-notes">
+title: Beethoven's Fifth
+subtitle: Four notes, twice. The most famous opening in music.
+tempo: 108
+
+# Da da da DUM
+G4 G4 G4 D#4 - - |
+# One step lower
+F4 F4 F4 D4 - - |
+</script>
+
+<script type="text/x-notes">
+title: Imperial March
+subtitle: Star Wars. Darth Vader's theme, and the reason black keys now work.
+tempo: 104
+
+G4 - G4 - G4 - D#4 - A#4 - G4 - D#4 - A#4 - G4 - - -
+D5 - D5 - D5 - D#5 - A#4 - G4 - D#4 - A#4 - G4 - - -
+</script>
+
+<script type="text/x-notes">
+title: Super Mario Bros
+subtitle: The overworld theme, opening phrase. Dropped an octave so it fits a small keyboard.
+tempo: 180
+
+E4 E4 . E4 . C4 E4 . G4 . . . G3 . . .
+C4 . . G3 . . E3 . . A3 . B3 . A#3 A3 .
+</script>
+
+<script type="text/x-notes">
+title: Fur Elise
+subtitle: Beethoven. The opening, which is the part everyone knows.
+tempo: 132
+
+E5 D#5 E5 D#5 E5 B4 D5 C5 | A4 - - . |
+C4 E4 A4 | B4 - - . |
+E4 G#4 B4 | C5 - - . |
+</script>
+
+<script type="text/x-notes">
+title: Ode to Joy
+subtitle: Almost entirely stepwise. No jumps anywhere.
+tempo: 116
+
+E4 E4 F4 G4 | G4 F4 E4 D4 |
+C4 C4 D4 E4 | E4 - D4 D4 |
+E4 E4 F4 G4 | G4 F4 E4 D4 |
+C4 C4 D4 E4 | D4 - C4 C4 |
+</script>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- pitch ----------
+  const LETTERS = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  const WHITE = ["C","D","E","F","G","A","B"];
+  // MIDI-style index so notes can be compared and ranges walked.
+  function idx(note) {
+    const m = /^([A-G]#?)(\d)$/.exec(note);
+    if (!m) return null;
+    return (+m[2] + 1) * 12 + LETTERS.indexOf(m[1]);
+  }
+  function hz(note) { return 440 * Math.pow(2, (idx(note) - idx("A4")) / 12); }
+  function isWhite(note) { return !note.includes("#"); }
+  // every white key from a to b inclusive
+  function whiteRange(a, b) {
+    const out = [];
+    for (let i = idx(a); i <= idx(b); i++) {
+      const name = LETTERS[i % 12];
+      if (WHITE.includes(name)) out.push(name + (Math.floor(i / 12) - 1));
+    }
+    return out;
+  }
+
+  // ---------- the text format ----------
+  // A song is a header of "key: value" lines, then beats. One token is one beat.
+  function parse(text) {
+    const song = { title: "Untitled", subtitle: "", tempo: 110, range: null, rows: [] };
+    const lines = text.split("\n");
+    let inHeader = true, seenHeader = false;
+
+    for (let raw of lines) {
+      const line = raw.trim();
+      // Leading blank lines are just how the block sits in the HTML; only a
+      // blank line AFTER real header content ends the header.
+      if (!line) { if (seenHeader) inHeader = false; continue; }
+
+      if (inHeader) {
+        const h = /^(title|subtitle|tempo|range)\s*:\s*(.+)$/i.exec(line);
+        if (h) {
+          const k = h[1].toLowerCase();
+          song[k] = k === "tempo" ? +h[2] : h[2].trim();
+          seenHeader = true;
+          continue;
+        }
+        inHeader = false;
+      }
+
+      if (line.startsWith("#")) {
+        song.rows.push({ kind: "section", text: line.slice(1).trim() });
+        continue;
+      }
+
+      for (let tok of line.split(/\s+/)) {
+        if (!tok) continue;
+        if (tok === "|") { song.rows.push({ kind: "bar" }); continue; }
+        if (tok === "-") { song.rows.push({ kind: "hold" }); continue; }
+        if (tok === ".") { song.rows.push({ kind: "rest" }); continue; }
+
+        let label = "";
+        const slash = tok.indexOf("/");
+        if (slash > -1) { label = tok.slice(slash + 1); tok = tok.slice(0, slash); }
+
+        let times = 1;
+        const star = tok.indexOf("*");
+        if (star > -1) { times = +tok.slice(star + 1) || 1; tok = tok.slice(0, star); }
+
+        const notes = tok.split("+").filter(Boolean);
+        if (!notes.every(n => idx(n) !== null)) continue;   // ignore anything unparseable
+        for (let i = 0; i < times; i++) {
+          song.rows.push({ kind: "beat", notes, label: i === 0 ? label : "" });
+        }
+      }
+    }
+
+    // Range: from the notes actually used, snapped out to the nearest C or the
+    // named octave edges, unless the header pinned it.
+    const used = song.rows.filter(r => r.kind === "beat").flatMap(r => r.notes);
+    if (song.range) {
+      const [a, b] = song.range.split("-");
+      song.keys = whiteRange(a.trim(), b.trim());
+    } else if (used.length) {
+      // Walk out to a white key on each end. A sharp sits between two whites,
+      // so its chip needs the white below it present, and the white above so
+      // the chip is not hanging off the right edge.
+      let lo = idx(used.reduce((m, n) => idx(n) < idx(m) ? n : m));
+      let hi = idx(used.reduce((m, n) => idx(n) > idx(m) ? n : m));
+      while (!WHITE.includes(LETTERS[lo % 12])) lo--;
+      while (!WHITE.includes(LETTERS[hi % 12])) hi++;
+      const name = i => LETTERS[i % 12] + (Math.floor(i / 12) - 1);
+      song.keys = whiteRange(name(lo), name(hi));
+    } else {
+      song.keys = whiteRange("C4", "C5");
+    }
+    return song;
+  }
+
+  // ---------- audio ----------
+  let ctx = null, unlocked = false;
+  function audio() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+  function status(m) { const e = document.getElementById("audio-status"); if (e) { e.textContent = m; e.hidden = !m; } }
+  function unlock() {
+    if (unlocked) return;
+    const ac = audio();
+    if (!ac) { status("This browser has no Web Audio support."); return; }
+    const s = ac.createBufferSource();
+    s.buffer = ac.createBuffer(1, 1, 22050);
+    s.connect(ac.destination); s.start(0);
+    unlocked = true;
+    setTimeout(() => {
+      if (ctx && ctx.state !== "running")
+        status("Audio is blocked (state: " + ctx.state + "). Tap again, and check the device is not muted.");
+    }, 250);
+  }
+  ["pointerdown", "keydown", "touchstart"].forEach(e =>
+    document.addEventListener(e, unlock, { passive: true }));
+
+  function pluck(note, when = 0, dur = 1.0) {
+    const ac = audio(); if (!ac) return;
+    if (ac.state === "suspended") ac.resume();
+    const t = ac.currentTime + when;
+    const g = ac.createGain(); g.connect(ac.destination);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.2, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const f = hz(note);
+    const o1 = ac.createOscillator(); o1.type = "triangle"; o1.frequency.value = f; o1.connect(g);
+    const o2 = ac.createOscillator(); o2.type = "sine"; o2.frequency.value = f * 2;
+    const pg = ac.createGain(); pg.gain.value = 0.2; o2.connect(pg).connect(g);
+    o1.start(t); o2.start(t); o1.stop(t + dur); o2.stop(t + dur);
+  }
+  function flash(el, ms = 130) {
+    if (!el) return;
+    const c = el.classList.contains("chip") ? "on" : "down";
+    el.classList.add(c); setTimeout(() => el.classList.remove(c), ms);
+  }
+
+  // ---------- render ----------
+  function render(song) {
+    const keys = song.keys, n = keys.length;
+    const wrap = document.createElement("div");
+
+    const h2 = document.createElement("h2"); h2.textContent = song.title;
+    wrap.appendChild(h2);
+    if (song.subtitle) {
+      const p = document.createElement("p"); p.className = "sub"; p.textContent = song.subtitle;
+      wrap.appendChild(p);
+    }
+
+    const sheet = document.createElement("div");
+    sheet.className = "sheet";
+    sheet.style.gridTemplateColumns = `var(--syl-col) repeat(${n}, 1fr)`;
+
+    const pad = document.createElement("div"); pad.className = "kb-pad"; sheet.appendChild(pad);
+    keys.forEach((k, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "key" + (i === n - 1 ? " k-last" : "");
+      b.style.gridColumn = i + 2; b.textContent = k; b.setAttribute("aria-label", k);
+      b.addEventListener("pointerdown", e => { e.preventDefault(); pluck(k); flash(b); });
+      b.addEventListener("keydown", e => {
+        if (e.key === " " || e.key === "Enter") { e.preventDefault(); pluck(k); flash(b); }
+      });
+      sheet.appendChild(b);
+    });
+
+    // Black keys sit on the boundaries between white keys that have one between
+    // them, plus a half key hanging off each edge where the pattern continues.
+    const blacks = document.createElement("div");
+    blacks.className = "blacks";
+    blacks.style.gridColumn = `2 / ${n + 2}`;
+    const hasSharpAbove = l => ["C", "D", "F", "G", "A"].includes(l);
+    const hasSharpBelow = l => ["D", "E", "G", "A", "B"].includes(l);
+    const sharpOf = k => k[0] + "#" + k.slice(1);          // "C4" -> "C#4"
+    const flatSideOf = k => {                               // black just below k
+      const i = idx(k) - 1;
+      return LETTERS[i % 12] + (Math.floor(i / 12) - 1);
+    };
+    if (hasSharpBelow(keys[0][0])) blacks.appendChild(mkBlack(0, flatSideOf(keys[0])));
+    keys.slice(0, -1).forEach((k, i) => {
+      if (hasSharpAbove(k[0])) blacks.appendChild(mkBlack((i + 1) * 100 / n, sharpOf(k)));
+    });
+    if (hasSharpAbove(keys[n - 1][0])) blacks.appendChild(mkBlack(100, sharpOf(keys[n - 1])));
+    sheet.appendChild(blacks);
+
+    // rows
+    let beatNo = 0, alt = false, lastNotes = null;
+    const beats = [];   // {notes, chips[]} in play order
+    song.rows.forEach(r => {
+      if (r.kind === "section") {
+        const d = document.createElement("div");
+        d.className = "phrase"; d.textContent = r.text; sheet.appendChild(d);
+        return;
+      }
+      if (r.kind === "bar") {
+        const d = document.createElement("div"); d.className = "bar"; sheet.appendChild(d);
+        return;
+      }
+      beatNo++; alt = !alt;
+      const label = document.createElement("div");
+      label.className = "syl" + (alt ? " alt" : "");
+      label.textContent = r.kind === "beat" ? (r.label || beatNo) : (r.kind === "rest" ? "" : "");
+      sheet.appendChild(label);
+
+      const chips = [];
+      // a black note belongs to the cell of the white key immediately below it
+      const blackHere = k => (r.notes || []).filter(nn => nn.includes("#") && idx(nn) === idx(k) + 1);
+      const heldBlackHere = k => (lastNotes || []).filter(nn => nn.includes("#") && idx(nn) === idx(k) + 1);
+      keys.forEach((k, i) => {
+        const cell = document.createElement("div");
+        cell.className = "cell" + (alt ? " alt" : "") + (i === n - 1 ? " last" : "");
+        if (r.kind === "beat") blackHere(k).forEach(nn => {
+          const c = document.createElement("button");
+          c.type = "button"; c.className = "chip black"; c.textContent = nn;
+          c.setAttribute("aria-label", "Play " + nn);
+          c.addEventListener("pointerdown", e => { e.preventDefault(); pluck(nn); flash(c); });
+          cell.appendChild(c); chips.push(c);
+        });
+        if (r.kind === "hold") heldBlackHere(k).forEach(() => {
+          const t = document.createElement("div");
+          t.className = "hold"; t.style.position = "absolute";
+          t.style.right = "0"; t.style.transform = "translateX(50%)";
+          cell.appendChild(t); chips.push(t);
+        });
+        if (r.kind === "beat" && r.notes.includes(k)) {
+          const c = document.createElement("button");
+          c.type = "button"; c.className = "chip"; c.textContent = k;
+          c.setAttribute("aria-label", "Play " + k);
+          c.addEventListener("pointerdown", e => { e.preventDefault(); pluck(k); flash(c); });
+          cell.appendChild(c); chips.push(c);
+        } else if (r.kind === "hold" && lastNotes && lastNotes.includes(k)) {
+          const t = document.createElement("div"); t.className = "hold";
+          cell.appendChild(t); chips.push(t);
+        }
+        sheet.appendChild(cell);
+      });
+
+      if (r.kind === "beat") lastNotes = r.notes;
+      if (r.kind === "rest") lastNotes = null;
+      beats.push({
+        notes: r.kind === "beat" ? r.notes : (r.kind === "hold" ? [] : []),
+        sustain: r.kind === "hold",
+        chips
+      });
+    });
+    wrap.appendChild(sheet);
+
+    // play control
+    const row = document.createElement("p"); row.className = "playrow";
+    const play = document.createElement("button");
+    play.type = "button"; play.className = "play";
+    play.innerHTML = "&#9654; Play";
+    row.appendChild(play); wrap.appendChild(row);
+
+    const beatSec = 60 / (song.tempo || 110);
+    let timers = [];
+    function stop() {
+      timers.forEach(clearTimeout); timers = [];
+      play.setAttribute("aria-pressed", "false"); play.innerHTML = "&#9654; Play";
+    }
+    play.addEventListener("click", () => {
+      if (play.getAttribute("aria-pressed") === "true") { stop(); return; }
+      play.setAttribute("aria-pressed", "true"); play.innerHTML = "&#9632; Stop";
+      let at = 0;
+      beats.forEach((b, i) => {
+        // a held beat extends the note already sounding, so only strike on a new one
+        let len = beatSec;
+        for (let j = i + 1; j < beats.length && beats[j].sustain; j++) len += beatSec;
+        b.notes.forEach(nn => pluck(nn, at, len * 1.25));
+        timers.push(setTimeout(() => b.chips.forEach(c => flash(c, beatSec * 900)), at * 1000));
+        at += beatSec;
+      });
+      timers.push(setTimeout(stop, at * 1000 + 500));
+    });
+    wrap._stop = stop;
+    return wrap;
+  }
+  function mkBlack(leftPct, note) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.style.left = leftPct + "%";
+    b.setAttribute("aria-label", note);
+    b.title = note;
+    b.addEventListener("pointerdown", e => { e.preventDefault(); pluck(note); flash(b); });
+    b.addEventListener("keydown", e => {
+      if (e.key === " " || e.key === "Enter") { e.preventDefault(); pluck(note); flash(b); }
+    });
+    return b;
+  }
+
+  // ---------- discover songs on the page ----------
+  const songs = [...document.querySelectorAll('script[type="text/x-notes"]')].map(s => parse(s.textContent));
+  const tabs = document.getElementById("tabs");
+  const stage = document.getElementById("stage");
+  let current = null;
+
+  function show(i) {
+    if (current && current._stop) current._stop();
+    stage.replaceChildren();
+    current = render(songs[i]);
+    stage.appendChild(current);
+    [...tabs.children].forEach((b, j) => b.setAttribute("aria-selected", String(j === i)));
+    location.hash = songs[i].title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  }
+
+  songs.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tab"; b.role = "tab";
+    b.textContent = s.title;
+    b.addEventListener("click", () => show(i));
+    tabs.appendChild(b);
+  });
+
+  const want = location.hash.slice(1);
+  const at = songs.findIndex(s => s.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") === want);
+  show(at > -1 ? at : 0);
+
+  window.__songs = () => songs.map(s => ({ title: s.title, keys: s.keys, beats: s.rows.filter(r => r.kind === "beat").length }));
+  window.__audio = () => ctx ? ctx.state : "not created";
+})();
+</script>
+</body>
+</html>
