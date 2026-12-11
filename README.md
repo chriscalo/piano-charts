@@ -99,3 +99,11 @@ Four things that were hit while building this and are easy to reintroduce:
 Key labels use their own `--key-label` token rather than `--ink`, because they
 sit on a light key surface in both colour schemes; `--ink` renders them
 light-on-light in dark mode.
+
+**Project tier:** agent-merged. See [Project Tiers][project-tiers].
+
+**Repository rules:** agents never turn off, weaken or bypass this repository’s
+rules or settings. Only the owner turns a rule off, by hand, as the escape
+hatch.
+
+[project-tiers]: https://chriscalo.github.io/dev-skills/skills/dev-workflow/project-tiers
